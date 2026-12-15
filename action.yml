@@ -1,0 +1,52 @@
+name: taintflow
+description: Interprocedural taint analysis for Python. Finds injection vulnerabilities and uploads them to GitHub code scanning.
+branding:
+  icon: shield
+  color: red
+
+inputs:
+  path:
+    description: Files or directories to scan
+    default: "."
+  severity:
+    description: Minimum severity to report (low, medium, high, critical)
+    default: "low"
+  fail-on-findings:
+    description: Fail the job when findings are reported
+    default: "true"
+  upload-sarif:
+    description: Upload results to GitHub code scanning (needs security-events write permission)
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Install taintflow
+      shell: bash
+      run: pip install "${{ github.action_path }}"
+    - name: Run taintflow
+      id: scan
+      shell: bash
+      env:
+        TF_PATH: ${{ inputs.path }}
+        TF_SEVERITY: ${{ inputs.severity }}
+      run: |
+        set +e
+        taintflow $TF_PATH --severity "$TF_SEVERITY" -f sarif -o taintflow.sarif
+        echo "exit=$?" >> "$GITHUB_OUTPUT"
+        taintflow $TF_PATH --severity "$TF_SEVERITY" --no-color --exit-zero
+    - name: Upload SARIF
+      if: inputs.upload-sarif == 'true'
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: taintflow.sarif
+        category: taintflow
+    - name: Fail on findings
+      if: inputs.fail-on-findings == 'true' && steps.scan.outputs.exit != '0'
+      shell: bash
+      run: |
+        echo "::error::taintflow reported findings"
+        exit 1

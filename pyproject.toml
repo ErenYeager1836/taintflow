@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "taintflow"
+dynamic = ["version"]
+description = "Interprocedural taint-analysis SAST engine for Python with SARIF output"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = []
+keywords = ["sast", "static-analysis", "taint-analysis", "security", "appsec", "sarif"]
+classifiers = ["Programming Language :: Python :: 3", "Topic :: Security", "Environment :: Console"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+taintflow = "taintflow.cli:main"
+
+[tool.hatch.version]
+path = "src/taintflow/__init__.py"
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+extend-exclude = ["examples"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: pytest -q
+      - name: Example app must produce exactly 9 findings
+        run: |
+          taintflow examples/vulnerable_app -f json --exit-zero > out.json
+          python -c "import json; n=len(json.load(open('out.json'))['findings']); assert n == 9, n"
+      - name: Self-scan must be clean
+        run: taintflow src --no-color

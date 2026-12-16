@@ -104,7 +104,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ErenYeager1836/taintflow@main
+      - uses: ErenYeager1836/taintflow@v0
         with:
           path: src
           severity: medium

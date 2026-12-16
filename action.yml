@@ -1,52 +1,75 @@
-name: taintflow
-description: Interprocedural taint analysis for Python. Finds injection vulnerabilities and uploads them to GitHub code scanning.
+name: taintflow Python Taint Analysis
+description: Find SQL injection, command injection, SSRF and other injection flows in Python code, with code-scanning alerts.
+author: ErenYeager1836
 branding:
   icon: shield
   color: red
 
 inputs:
   path:
-    description: Files or directories to scan
+    description: Files or directories to scan, separated by spaces
     default: "."
   severity:
     description: Minimum severity to report (low, medium, high, critical)
     default: "low"
+  local-sources:
+    description: Also treat sys.argv, stdin and input() as attacker-controlled ("true" or "false")
+    default: "false"
   fail-on-findings:
-    description: Fail the job when findings are reported
+    description: Fail the job when findings are reported ("true" or "false")
     default: "true"
   upload-sarif:
-    description: Upload results to GitHub code scanning (needs security-events write permission)
+    description: Upload results to GitHub code scanning; needs the security-events write permission ("true" or "false")
     default: "true"
+
+outputs:
+  sarif-file:
+    description: Path of the SARIF report written by the scan
+    value: ${{ steps.scan.outputs.sarif-file }}
+  exit-code:
+    description: Exit code of the scan (0 clean, 1 findings, 2 error)
+    value: ${{ steps.scan.outputs.exit }}
 
 runs:
   using: composite
   steps:
-    - uses: actions/setup-python@v5
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
       with:
         python-version: "3.12"
     - name: Install taintflow
       shell: bash
-      run: pip install "${{ github.action_path }}"
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: pip install "$ACTION_PATH"
     - name: Run taintflow
       id: scan
       shell: bash
       env:
         TF_PATH: ${{ inputs.path }}
         TF_SEVERITY: ${{ inputs.severity }}
+        TF_LOCAL: ${{ inputs.local-sources }}
       run: |
         set +e
-        taintflow $TF_PATH --severity "$TF_SEVERITY" -f sarif -o taintflow.sarif
-        echo "exit=$?" >> "$GITHUB_OUTPUT"
-        taintflow $TF_PATH --severity "$TF_SEVERITY" --no-color --exit-zero
+        read -r -a targets <<< "$TF_PATH"
+        flags=(--severity "$TF_SEVERITY")
+        [ "$TF_LOCAL" = "true" ] && flags+=(--local-sources)
+        sarif="$RUNNER_TEMP/taintflow.sarif"
+        taintflow "${targets[@]}" "${flags[@]}" -f sarif -o "$sarif"
+        code=$?
+        echo "exit=$code" >> "$GITHUB_OUTPUT"
+        echo "sarif-file=$sarif" >> "$GITHUB_OUTPUT"
+        taintflow "${targets[@]}" "${flags[@]}" --no-color --exit-zero
     - name: Upload SARIF
       if: inputs.upload-sarif == 'true'
-      uses: github/codeql-action/upload-sarif@v3
+      uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3
       with:
-        sarif_file: taintflow.sarif
+        sarif_file: ${{ steps.scan.outputs.sarif-file }}
         category: taintflow
     - name: Fail on findings
       if: inputs.fail-on-findings == 'true' && steps.scan.outputs.exit != '0'
       shell: bash
+      env:
+        SCAN_EXIT: ${{ steps.scan.outputs.exit }}
       run: |
-        echo "::error::taintflow reported findings"
+        echo "::error::taintflow exited with code $SCAN_EXIT"
         exit 1
